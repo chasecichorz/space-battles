@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Space Battles
+Comment=Fly a fighter in space and fight in 3D sound, with a controller or the keyboard
+Exec=space-battles
+Icon=applications-games
+Terminal=false
+Categories=Game;ActionGame;
+Keywords=space;shooter;audio game;audiogame;
