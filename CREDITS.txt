@@ -1,9 +1,11 @@
 Space Battles: credits
 
 Every sound in game/sounds was made from the recordings below by
-tools/make_sounds.py (trimmed, faded, layered, made into seamless loops,
-levels set, saved as Ogg Vorbis). The changes are ours; the original
-sounds belong to their authors under the licences named.
+tools/make_sounds.py (trimmed, faded, layered, slowed, filtered, made into
+seamless loops, levels set, saved as Ogg Vorbis), or made from scratch by
+that script. The changes are ours; the original sounds belong to their
+authors under the licences named. All of these licences allow use in a
+game. The CC BY ones ask for the credit given here.
 
 
 1. Kenney, "Sci-Fi Sounds" (version 1.0)
@@ -12,21 +14,26 @@ sounds belong to their authors under the licences named.
    Source: https://opengameart.org/content/sci-fi-sounds (same pack as https://kenney.nl/assets/sci-fi-sounds)
    Used for:
      player_engine_low      from spaceEngineLow_004
-     cockpit_hum            a quiet layer of computerNoise_001
      enemy_engine_pulse     from engineCircular_001
      enemy_engine_growl     body from spaceEngineLarge_003
      enemy_engine_roar      hiss layer from thrusterFire_000
      gunship_engine         from spaceEngineLarge_001, with a layer of spaceEngineLarge_002
      drone_engine           from engineCircular_004
+     turn_thrusters         from thrusterFire_004
+     boost_roar             bright layer from thrusterFire_004
+     bolt_whoosh            from thrusterFire_002 (only 1.2 to 7 kHz kept)
+     missile_engine         hiss from thrusterFire_003
+     flare_launch           burst from thrusterFire_001
+     laser_player_1 to 3    from laserLarge_000, laserLarge_002, laserLarge_004
      cannon_gunship_1       from laserLarge_001 with lowFrequency_explosion_001
      laser_drone_1, 2       from laserSmall_000, laserSmall_002
-     turn_thrusters         from thrusterFire_004
-     bolt_whoosh            from thrusterFire_002 (only 1.2 to 7 kHz kept)
-     laser_player_1 to 3    from laserLarge_000, laserLarge_002, laserLarge_004
+     missile_launch         thump from lowFrequency_explosion_001
      hit_enemy_1 to 3       from impactMetal_001, _003, _002, with explosionCrunch_000
      hit_player_1, 2        from forceField_000 with impactMetal_000, forceField_003 with impactMetal_004
      explosion_blast        layer from explosionCrunch_004
      explosion_boom         layer from lowFrequency_explosion_000
+     asteroid_crash         layer from lowFrequency_explosion_000
+     cockpit_hum            a quiet layer of computerNoise_001
 
 2. Kenney, "Digital SFX Set" (63 digital sound effects)
    Author: Kenney Vleugels, www.kenney.nl
@@ -34,72 +41,95 @@ sounds belong to their authors under the licences named.
    Source: https://opengameart.org/content/63-digital-sound-effects-lasers-phasers-space-etc
    Used for:
      aim_pip                first 70 ms of tone1
-     menu_move              from pepSound3
-     menu_edge              from lowDown
      lock_on                from twoTone1
      shields_full           from powerUp2
+     menu_move              from pepSound3
+     menu_edge              from lowDown
+     no_lock                from lowRandom
+     flare_launch           pop from zap1
 
-3. Little Robot Sound Factory, "Sci-Fi Sound Effects Library"
+3. Kenney, "RPG Sound Pack" (50 RPG sound effects)
+   Author: Kenney Vleugels, www.kenney.nl
+   Licence: CC0 1.0 (public domain)
+   Source: https://opengameart.org/content/50-rpg-sound-effects
+   Used for:
+     hull_creak_1 to 3      from creak1, creak2, creak3, slowed down and rung
+                            through the resonances of a metal hull
+
+4. Little Robot Sound Factory, "Sci-Fi Sound Effects Library"
    Author: Little Robot Sound Factory, www.littlerobotsoundfactory.com
    Licence: CC BY 3.0, https://creativecommons.org/licenses/by/3.0/
    Source: https://opengameart.org/content/sci-fi-sound-effects-library
    Used for:
      player_engine_thrust   from SpaceShip_Engine_Small_Loop_00
+     enemy_engine_growl     hiss layer from SpaceShip_Engine_Medium_Loop_00
      ambience_space         from Ambience_Space_00
      shield_alarm           from Alarm_Loop_00
+     wave_alert             from Alarm_Loop_01
      laser_enemy_1, 2       from Laser_01, Laser_03
      warp_in                from WarpDrive_00
      game_over              from Jingle_Lose_00
      menu_open, menu_close  from Menu_Select_00, Menu_Select_01
      menu_select            from Menu_Select_00
-     enemy_engine_growl     hiss layer from SpaceShip_Engine_Medium_Loop_00
 
-4. Michel Baradari, "2 High Quality Explosions"
+5. Michel Baradari, "2 High Quality Explosions"
    Author: Michel Baradari, apollo-music.de (submitted by qubodup)
    Licence: CC BY 3.0
    Source: https://opengameart.org/content/2-high-quality-explosions
    Used for:
      explosion_blast        main layer, from explode.wav
 
-5. Hansjörg Malthaner (Varkalandar), "Big low frequency explosion boom"
+6. Hansjörg Malthaner (Varkalandar), "Big low frequency explosion boom"
    Author: Hansjörg Malthaner, http://opengameart.org/users/varkalandar
    Licence: CC BY 3.0 (the author also offers CC BY 4.0, CC BY-SA and OGA-BY)
    Source: https://opengameart.org/content/big-low-frequency-explosion-boom
    Used for:
      explosion_boom         main layer, from hjm-big_explosion_3.wav
 
-6. "Rocket Engine" by theminesareshakin
+7. "Rocket Engine" by theminesareshakin
    Licence: CC0 1.0
    Source: https://opengameart.org/content/rocket-engine (rocket_engine.001.wav)
    Used for:
      enemy_engine_roar      main layer
+     boost_roar             main layer
 
-7. "underwater or space engine rumble" by gmason
+8. "underwater or space engine rumble" by gmason
    Licence: CC0 1.0
    Source: https://opengameart.org/content/underwater-or-space-engine-rumble (deep_rumble.ogg)
    Used for:
      gunship_engine         deep layer
+     asteroid_rumble        from 40 to 47 s, low part only
 
-9. Kenney, "RPG Sound Pack" (50 RPG sound effects)
-   Author: Kenney Vleugels, www.kenney.nl
+9. "Missile sound" by mikeask
    Licence: CC0 1.0
-   Source: https://opengameart.org/content/50-rpg-sound-effects
+   Source: https://opengameart.org/content/missile-sound (missile.wav)
    Used for:
-     hull_creak_1 to 3      from creak1, creak2, creak3, slowed down and rung
-                            through the resonances of a metal hull
+     missile_launch         its first 1.4 seconds
 
-8. Made for this game from scratch (tools/make_sounds.py), no recordings:
-     enemy_engine_whine     a synthesized jet turbine: a buzzing drone,
-                            a turbine tone near 2.7 kHz and airy noise
+10. "75 CC0 breaking / falling / hit sfx" by rubberduck
+   Licence: CC0 1.0
+   Source: https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+   Used for:
+     rock_hit_1 to 3        from bfh1_rock_hit_01, bfh1_rock_breaking_01, _02
+     asteroid_crash         from bfh1_rock_breaking_03 and bfh1_metal_hit_02
+
+11. Made for this game from scratch (tools/make_sounds.py), no recordings.
+   These are ours, under the game's licence; anyone may also use them
+   under CC0.
+     enemy_engine_whine     a jet turbine: a buzzing drone, a turbine tone
+                            near 2.7 kHz and airy noise
      gunship_engine         its 1 to 6 kHz breath layer
      cockpit_hum            the electrical hum and the fan
      shield_charge          the charging hum of your shields
      radar_fighter, radar_gunship, radar_drone, radar_objective, radar_start
                             the radar's tones
+     missile_engine         its whistle
+     missile_seeker, missile_locked, missile_warning
+                            the seeker tones and the incoming warning
+     flare_burn             crackling noise
+     collision_warning      two soft beeps
      silence                half a second of silence (kept playing on 3D
                             sources so Steam Audio keeps them placed)
-   These are ours, under the game's licence; anyone may also use them
-   under CC0.
 
 Test sound only (not in the game): game/tests/pink_noise.ogg is pink noise
 made with SoX for the measurements.

@@ -8,17 +8,17 @@ signal fired(enemy: Enemy, will_hit: bool)
 signal launched(enemy: Enemy)
 
 ## What makes each kind different. radius: how close a shot must pass to
-## hit it. orbit: how far out it circles. missiles: chance per attack run
-## that it fires a homing missile (gunships; fighters on Hard).
+## hit it. orbit: how far out it circles. missiles: seconds between its
+## homing missiles (0: none; fighters fire them on Hard only).
 const KINDS := {
 	"fighter": {"name": "fighter", "health": 3, "speed": 30.0, "agility": 1.0, "radius": 7.0,
-		"fire": 1.0, "aim": 0.0, "damage": 18.0, "orbit": [40.0, 85.0], "engine_db": 2.0,
+		"fire": 1.0, "aim": 0.0, "damage": 18.0, "orbit": [40.0, 85.0], "engine_db": -1.0,
 		"laser": "laser_enemy", "missiles": 0.0, "points": 25, "unit": 20.0},
-	"gunship": {"name": "gunship", "health": 8, "speed": 17.0, "agility": 0.55, "radius": 12.0,
-		"fire": 0.8, "aim": 0.1, "damage": 30.0, "orbit": [70.0, 120.0], "engine_db": 4.0,
-		"laser": "cannon_gunship", "missiles": 0.45, "points": 60, "unit": 30.0},
+	"gunship": {"name": "gunship", "health": 14, "speed": 17.0, "agility": 0.55, "radius": 12.0,
+		"fire": 0.8, "aim": 0.1, "damage": 30.0, "orbit": [70.0, 120.0], "engine_db": 1.0,
+		"laser": "cannon_gunship", "missiles": 11.0, "points": 60, "unit": 30.0},
 	"drone": {"name": "drone", "health": 1, "speed": 36.0, "agility": 1.8, "radius": 4.5,
-		"fire": 0.8, "aim": -0.1, "damage": 8.0, "orbit": [25.0, 55.0], "engine_db": -4.0,
+		"fire": 0.8, "aim": -0.1, "damage": 8.0, "orbit": [25.0, 55.0], "engine_db": -7.0,
 		"laser": "laser_drone", "missiles": 0.0, "points": 10, "unit": 12.0},
 }
 
@@ -48,7 +48,7 @@ var orbit_dir := 1.0
 var fire_timer := 3.0
 var break_point := Vector3.ZERO
 var aimed_at := 0.0         # seconds the player has held their nose on us
-var missile_ready := true
+var missile_cd := 99.0
 ## Things to keep away from (asteroids): set by the game.
 var obstacles: Array = []
 
@@ -66,15 +66,16 @@ func setup(p_sfx: Sfx, p_ship: Node3D, p_level: int, seed_value: int, p_kind := 
 	if kind == "fighter":
 		health += d["health"]
 	elif kind == "gunship":
-		health += 2 * d["health"]
+		health += 3 * d["health"]
 	elif kind == "drone" and Settings.difficulty == "hard":
 		health += 1
-	engine = sfx.make_3d()
+	engine = sfx.borrow_3d()
 	engine.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	engine.unit_size = info["unit"]
-	add_child(engine)
 	_new_orbit()
 	fire_timer = rng.randf_range(3.0, 5.0)
+	var every := missile_every()
+	missile_cd = rng.randf_range(4.0, 7.0) if every > 0.0 else 99999.0
 
 
 func engine_sound() -> String:
@@ -92,6 +93,13 @@ func start_engine(volume_db := 999.0) -> void:
 	sfx.play_on(engine, engine_sound(), true, volume_db, pitch)
 	if kind == "drone":
 		engine.set_meta("base_pitch", pitch)
+
+
+## Seconds between homing missiles, 0 for none.
+func missile_every() -> float:
+	if kind == "fighter" and Settings.difficulty == "hard":
+		return 18.0
+	return info["missiles"] / Settings.level()["fire"] if info["missiles"] > 0.0 else 0.0
 
 
 func speed() -> float:
@@ -112,14 +120,19 @@ func _new_orbit() -> void:
 	state = "orbit"
 	state_time = 0.0
 	state_len = rng.randf_range(6.0, 10.0) - 0.4 * mini(level, 8)
-	missile_ready = true
+
+
+func _exit_tree() -> void:
+	sfx.give_back(engine)
 
 
 func _physics_process(delta: float) -> void:
+	engine.global_position = global_position
 	if not alive or ship == null:
 		return
 	if hold_local != null:
 		global_position = ship.global_transform * (hold_local as Vector3)
+		engine.global_position = global_position
 		return
 	if not ai:
 		return
@@ -186,6 +199,7 @@ func _physics_process(delta: float) -> void:
 	# Move with the target, plus our own motion.
 	var target_vel: Vector3 = target.get_meta("velocity", Vector3.ZERO)
 	global_position += (target_vel + rel_vel) * delta
+	engine.global_position = global_position
 	if rel_vel.length() > 0.5:
 		look_at(global_position + rel_vel, Vector3.UP if absf(rel_vel.normalized().y) < 0.95 else Vector3.RIGHT)
 	var base: float = engine.get_meta("base_pitch", 1.0)
@@ -222,6 +236,12 @@ func _evade(delta: float) -> void:
 
 
 func _think_fire(delta: float, dist: float) -> void:
+	# Homing missiles, from range, every so often.
+	missile_cd -= delta
+	if missile_cd <= 0.0 and dist > 60.0 and dist < 380.0:
+		missile_cd = missile_every() * rng.randf_range(0.85, 1.2)
+		launched.emit(self)
+		return
 	fire_timer -= delta
 	if fire_timer > 0.0 or dist > 130.0:
 		return
@@ -230,13 +250,6 @@ func _think_fire(delta: float, dist: float) -> void:
 	fire_timer = rng.randf_range(2.5, 5.0) / rate
 	if state == "orbit" and rng.randf() < 0.5:
 		return  # Circling: only shoots now and then.
-	var missile_chance: float = info["missiles"]
-	if kind == "fighter" and Settings.difficulty == "hard":
-		missile_chance = 0.15
-	if state == "attack" and missile_ready and missile_chance > 0.0 and dist > 50.0 and rng.randf() < missile_chance:
-		missile_ready = false
-		launched.emit(self)
-		return
 	var chance: float = d["aim"] + info["aim"] + 0.03 * mini(level, 8)
 	if state == "attack":
 		chance += 0.15

@@ -19,12 +19,20 @@ var _rng := RandomNumberGenerator.new()
 var hold := {"pitch": 0.0, "yaw": 0.0, "throttle": 0.0, "fire": false}
 
 
+var _boost := false
+## What the robot may use (tests switch these off to compare).
+var use_missiles := true
+var use_flares := true
+var use_dodge := true
+var _flare_cd := 0.0
+
+
 func controls() -> Dictionary:
 	if mode == "hold":
 		return hold
 	if _robot:
 		_fly_robot()
-	return {"pitch": _pitch, "yaw": _yaw, "throttle": _throttle, "fire": _fire}
+	return {"pitch": _pitch, "yaw": _yaw, "throttle": _throttle, "fire": _fire, "boost": _boost}
 
 
 func mark(what: String) -> void:
@@ -84,10 +92,10 @@ func _measured() -> void:
 			src.stop()
 			mark("stop %s %s" % [part, place])
 			await wait(0.7)
-	src.queue_free()
+	src.stop()  # Steam Audio sources are never freed (see Sfx.borrow_3d)
 	# Part C: a fight. The enemy sits in front, 40 metres away, and we fire.
 	game.muted_ambience = false
-	game.start_game()
+	game.start_game(0)
 	game.auto_spawn = false
 	game.state = "playing"
 	await wait(0.5)
@@ -120,7 +128,7 @@ func _measured() -> void:
 # ---------------------------------------------------------------- demo
 
 func _demo(secs: float) -> void:
-	game.start_game()
+	game.start_game(0)
 	_robot = true
 	_throttle = 0.0
 	mark("demo start")
@@ -131,13 +139,47 @@ func _demo(secs: float) -> void:
 
 
 ## A simple pilot: turns towards the enemy a little late, fires when locked,
-## and speeds up now and then.
+## and speeds up now and then. It also fires missiles when the seeker is
+## locked, drops a flare when a missile comes close, turns hard and boosts
+## to dodge, and pulls up when a rock is ahead.
 func _fly_robot() -> void:
 	_fire = false
-	var e: Enemy = game.enemy
-	if e == null or not e.alive or game.state != "playing":
+	_boost = false
+	_flare_cd -= 1.0 / 60.0
+	if game.state != "playing":
 		_pitch = 0.0
 		_yaw = 0.0
+		return
+	# A missile coming: flare at 300 m, hard turn and boost inside 150 m.
+	var threat: Missile = null
+	var td := 99999.0
+	for m in game.missiles:
+		if is_instance_valid(m) and m.alive and m.side == "enemy" and m.target == game.ship:
+			var d: float = m.global_position.distance_to(game.ship.global_position)
+			if d < td:
+				td = d
+				threat = m
+	if threat != null:
+		if use_flares and td < 300.0 and _flare_cd <= 0.0 and game.flares_left > 0:
+			game.drop_flare()
+			_flare_cd = 2.5
+		var closing: float = (threat.vel - game.ship.get_meta("velocity", Vector3.ZERO)).dot((game.ship.global_position - threat.global_position).normalized())
+		if use_dodge and closing > 1.0 and td / closing < 1.3:
+			var l: Vector3 = game._local(threat.global_position)
+			# Turn across its path: away from the side it comes from.
+			_yaw = -signf(l.x) if absf(l.x) > 1.0 else 1.0
+			_pitch = 0.6
+			_boost = true
+			_throttle = 1.0
+			return
+	if game.rock_warn.playing:
+		_pitch = 1.0
+		_throttle = -0.5
+		return
+	var e: Enemy = game.enemy
+	if e == null or not e.alive:
+		_pitch = lerpf(_pitch, 0.0, 0.05)
+		_yaw = lerpf(_yaw, 0.0, 0.05)
 		return
 	var l: Vector3 = game._local(e.global_position)
 	var want_yaw := clampf(atan2(l.x, -l.z) * 1.6, -1.0, 1.0)
@@ -146,6 +188,8 @@ func _fly_robot() -> void:
 	_pitch = lerpf(_pitch, want_pitch, 0.03)
 	_throttle = 0.3 if game.throttle < 0.6 else -0.3
 	_fire = game.locked and _rng.randf() < 0.15
+	if use_missiles and game.missile_locked and (e.kind != "drone" or game.living_enemies().size() > 2) and _rng.randf() < 0.05:
+		game.fire_missile()
 
 
 ## Only one missed shot flying past, nothing else: for checking the fly-by.

@@ -49,7 +49,7 @@ func _run() -> void:
 	pilot.mode = "hold"
 	game.autopilot = pilot
 	game.add_child(pilot)
-	game.start_game()
+	game.start_game(0)
 	game.auto_spawn = false
 	game.spawn_timer = -1.0
 	await wait(1.0)

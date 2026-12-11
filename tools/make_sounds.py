@@ -50,7 +50,7 @@ def trim(x, start=0.0, end=None):
 
 def fade(x, fin=0.003, fout=0.05):
     x = x.copy()
-    n_in, n_out = int(fin * SR), int(fout * SR)
+    n_in, n_out = int(fin * SR), min(int(fout * SR), len(x) // 2)
     if n_in:
         x[:n_in] *= np.linspace(0, 1, n_in)[:, None] if x.ndim > 1 else np.linspace(0, 1, n_in)
     if n_out:
@@ -366,3 +366,65 @@ save("radar_start", peak_norm(sw, -14))
 # Silence, looped on 3D sources between sounds: Steam Audio only keeps a
 # source's direction up to date while it plays.
 save("silence", np.zeros(int(0.5 * SR)))
+
+
+# --- Stage three: missiles, flares, boost, asteroids ---------------------
+# A missile in flight: a rocket hiss (Kenney's thruster) with a whistle on
+# top, so its Doppler shift is heard as it passes.
+n = int(3.0 * SR)
+t = np.arange(n) / SR
+whistle = harmonic_drone(1850.0, 3.0, n_harm=3, tilt=1.4, wobble=0.003, wobble_cycles=4)
+hissm = loop(bandpass(load(KS + "thrusterFire_003.ogg"), 600, 9000), 0.5)
+hissm = np.tile(hissm, int(np.ceil(n / len(hissm))))[:n]
+save("missile_engine", rms_norm(loop(mix((hissm, 0), (norm_to(whistle, hissm), -8)), 0.4), -15))
+# Launch: the CC0 "Missile sound" by mikeask (its first second), with a thump.
+ml = strip_silence(load(OGA + "missile.wav"))
+save("missile_launch", peak_norm(fade(mix((trim(ml, 0, 1.4), 0), (trim(thump, 0, 0.4), -8)), 0.002, 0.4), -2))
+# Seeker tone: a buzz that rises as the lock firms (pitch set in game),
+# and a high steady tone when locked. Both sit above the aim ticks
+# (230-390 Hz), so the two can be told apart.
+n = int(2.0 * SR)
+seek = harmonic_drone(640.0, 2.0, n_harm=10, tilt=0.9, wobble=0.0)
+seek *= 0.8 + 0.2 * periodic_lfo(n, 24)
+save("missile_seeker", rms_norm(loop(lowpass(seek, 5000), 0.2), -20))
+lk = harmonic_drone(1760.0, 2.0, n_harm=4, tilt=1.5, wobble=0.0)
+save("missile_locked", rms_norm(loop(lk, 0.2), -20))
+# Incoming missile: a sharp two tone warning beep (placed in the missile's
+# direction in the game).
+n = int(0.16 * SR)
+tt = np.arange(n) / SR
+w1 = np.sign(np.sin(2 * np.pi * 2100 * tt)) * 0.5 + np.sin(2 * np.pi * 4200 * tt) * 0.3
+w1[n // 2:] = (np.sign(np.sin(2 * np.pi * 1600 * tt)) * 0.5 + np.sin(2 * np.pi * 3200 * tt) * 0.3)[n // 2:]
+save("missile_warning", peak_norm(fade(lowpass(w1, 9000), 0.002, 0.01), -4))
+# "No lock" and "empty": a low buzz.
+save("no_lock", peak_norm(fade(trim(strip_silence(load(KD + "lowRandom.mp3")), 0, 0.3), 0.002, 0.08), -8))
+# A flare: a pop, then a fizzing burn (crackling noise) behind you.
+pop = strip_silence(load(KD + "zap1.mp3"))
+save("flare_launch", peak_norm(fade(mix((trim(pop, 0, 0.3), 0), (trim(strip_silence(load(KS + "thrusterFire_001.ogg")), 0, 0.4), -4)), 0.001, 0.15), -3))
+n = int(3.0 * SR)
+crackle = bandpass(noise(3.0), 1500, 9000) * (np.abs(rng.standard_normal(n)) > 1.6)
+fizz = bandpass(noise(3.0), 2500, 7000) * 0.3
+save("flare_burn", rms_norm(loop(mix((crackle, 0), (fizz, -4)), 0.3), -18))
+# Boost: an afterburner roar: the CC0 rocket engine, brighter.
+ab = loop(load(OGA + "rocket_engine.001.wav"), 0.8)
+ab_hi = loop(bandpass(load(KS + "thrusterFire_004.ogg"), 300, 6000), 0.8)
+ab_hi = np.tile(ab_hi, int(np.ceil(len(ab) / len(ab_hi))))[:len(ab)]
+save("boost_roar", rms_norm(mix((ab, 0), (norm_to(ab_hi, ab), -3)), -16))
+# Asteroids: a faint deep rumble near one (gmason's CC0 rumble, its own
+# part), hits on rock (rubberduck's CC0 rock sounds), and a crash.
+rum = load(OGA + "deep_rumble.ogg")
+rum = lowpass(trim(rum, 40, 47), 400)
+save("asteroid_rumble", rms_norm(loop(rum, 1.0), -18))
+for i, nm in enumerate(["bfh1_rock_hit_01", "bfh1_rock_breaking_01", "bfh1_rock_breaking_02"]):
+    save(f"rock_hit_{i + 1}", peak_norm(fade(trim(strip_silence(load(RD + nm + ".ogg")), 0, 0.8), 0.001, 0.2), -3))
+crash = mix((strip_silence(load(RD + "bfh1_rock_breaking_03.ogg")), 0), (strip_silence(load(RD + "bfh1_metal_hit_02.ogg")), -2),
+            (strip_silence(load(KS + "lowFrequency_explosion_000.ogg")), -6))
+save("asteroid_crash", peak_norm(fade(crash, 0.001, 0.4), -1))
+# Collision warning: two soft low beeps.
+n = int(0.22 * SR)
+tt = np.arange(n) / SR
+cw = np.sin(2 * np.pi * 440 * tt) + 0.4 * np.sin(2 * np.pi * 880 * tt) + 0.2 * np.sin(2 * np.pi * 1320 * tt)
+cw *= ((tt < 0.08) | ((tt > 0.12) & (tt < 0.2)))
+save("collision_warning", peak_norm(fade(lowpass(cw, 4000), 0.003, 0.01), -6))
+# A new wave: a short rising alert (Little Robot Sound Factory's alarm).
+save("wave_alert", peak_norm(fade(trim(strip_silence(load(LR + "Alarm_Loop_01.wav")), 0, 1.0), 0.005, 0.3), -6))

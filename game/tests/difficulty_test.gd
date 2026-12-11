@@ -18,6 +18,7 @@ func _run() -> void:
 	var pilot = load("res://scripts/autopilot.gd").new()
 	pilot.game = game
 	pilot.mode = "robot"
+	pilot.use_missiles = false  # lasers only, to compare with test flight one
 	game.autopilot = pilot
 	game.add_child(pilot)
 	var medians := {}
@@ -27,7 +28,7 @@ func _run() -> void:
 		var lost := []
 		for trial in TRIALS:
 			game.rng.seed = 5000 + trial
-			game.start_game()
+			game.start_game(0)
 			game.auto_spawn = false
 			game.spawn_timer = -1.0
 			game.score = trial * 13  # a different enemy each trial

@@ -110,12 +110,15 @@ for t, name in events:
     s = seg(t, t + length)
     if len(s) == 0:
         continue
-    lvl = db(rms(s)) - db(bg_rms)
+    # The loudest 50 ms: what the ear catches of a short sound.
+    w50 = int(0.05 * sr)
+    short = max(rms(s[i:i + w50]) for i in range(0, max(1, len(s) - w50), w50 // 2))
+    lvl = db(short) - db(bg_rms)
     L, R = rms(sosfilt(band, s[:, 0])), rms(sosfilt(band, s[:, 1]))
     peaks.append(np.abs(s).max())
-    print(f"  {name:28s} {db(rms(s)):6.1f} dBFS, {lvl:+5.1f} dB over background, peak {db(np.abs(s).max()):5.1f} dBFS, "
+    print(f"  {name:28s} {db(rms(s)):6.1f} dBFS, loudest 50 ms {lvl:+5.1f} dB over background, peak {db(np.abs(s).max()):5.1f} dBFS, "
           f"left minus right (2-8 kHz) {db(L / R):+5.1f} dB")
-    if kind in ("fire", "hit", "explosion", "player_hit") and lvl < 3:
+    if kind in ("fire", "hit", "explosion", "player_hit") and lvl < 6:
         fails.append(f"{name} not above background")
 
 # The missed enemy shot comes from behind on the left and passes 6 m to your

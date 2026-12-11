@@ -48,7 +48,8 @@ func open(title: String, items: Array, on_back := Callable(), start := 0, intro 
 	Speech.menu_open = true
 	stack.append({"title": title, "items": items, "index": clampi(start, 0, items.size() - 1), "on_back": on_back})
 	_play("menu_open")
-	var first := title + ". " + (intro + " " if intro != "" else "") + _item_text(_top()["index"]) + ", " + _position()
+	var head := title if title.ends_with(".") else title + "."
+	var first := head + " " + (intro + " " if intro != "" else "") + _item_text(_top()["index"]) + ", " + _position()
 	Speech.say(first)
 	changed.emit()
 

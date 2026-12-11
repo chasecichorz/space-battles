@@ -33,7 +33,7 @@ func _run() -> void:
 			src.stop()
 			mark("stop %s %d" % [cond, d])
 			await get_tree().create_timer(0.4).timeout
-		src.queue_free()
+		src.stop()  # never freed: see Sfx.borrow_3d
 	sfx.air_absorption = true
 	mark("done")
 	get_tree().quit()

@@ -15,10 +15,13 @@ var steam := false
 ## Steam Audio air absorption on new 3D sources (tests compare both).
 var air_absorption := true
 const AIR := [0.0002, 0.0045, 0.012]
+## Steam Audio occlusion by asteroids on new 3D sources.
+var occlusion := true
 var streams := {}
 var _pool: Array = []
 var _pool_busy_until: Array = []
 var _pool_live: Array = []      # playing a real sound (not the silence)
+var _spare: Array = []          # borrowed sources given back
 var _world: Node3D
 
 
@@ -43,13 +46,20 @@ func _make_buses() -> void:
 	lim.ceiling_db = -1.0
 	AudioServer.add_bus_effect(0, lim)
 	AudioServer.set_bus_volume_db(0, -5.0)
-	for bus_name in ["Game", "UI", "Cockpit"]:
+	for bus_name in ["Game", "UI", "Cockpit", "Behind rock"]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, bus_name)
 		# The cockpit's own sounds go through the Game bus, so a pause
 		# silences them too.
-		AudioServer.set_bus_send(i, "Game" if bus_name == "Cockpit" else "Master")
+		AudioServer.set_bus_send(i, "Game" if bus_name in ["Cockpit", "Behind rock"] else "Master")
+		if bus_name == "Behind rock":
+			# Sounds behind an asteroid: the rock lets the low part through.
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 1400.0
+			lp.resonance = 0.5
+			lp.db = AudioEffectFilter.FILTER_6DB
+			AudioServer.add_bus_effect(i, lp)
 		if bus_name == "Cockpit":
 			# A small, hard room: your own ship's sounds ring a little
 			# inside the cockpit. Open space itself has no echo.
@@ -101,7 +111,14 @@ func make_3d() -> AudioStreamPlayer3D:
 		p = ClassDB.instantiate("SteamAudioPlayer")
 		p.set("ambisonics", true)
 		p.set("ambisonics_order", 3)
-		p.set("occlusion", false)
+		# Asteroids block sound: Steam Audio traces from the listener to the
+		# source through the scene's rock shapes (occlusion) and lets some
+		# sound through the rock (transmission; in this build of the
+		# extension the same for all frequencies, see Game._update_occlusion).
+		p.set("occlusion", occlusion)
+		p.set("occlusion_radius", 1.5)
+		p.set("occlusion_samples", 16)
+		p.set("transmission_rays", 4)
 		p.set("reflection", false)
 		# Distance makes sounds duller: Steam Audio's air absorption, by
 		# frequency band (its default model of real air). Space has no air,
@@ -130,6 +147,44 @@ func make_3d() -> AudioStreamPlayer3D:
 		p.attenuation_filter_db = 0.0
 	p.bus = "Game"
 	return p
+
+
+## A 3D source for something that comes and goes (an enemy, a missile, a
+## flare, a rock). It lives in the world for the whole game and is never
+## freed: freeing a Steam Audio source the audio thread may still be using
+## corrupted memory (found in the tests). Give it back with give_back();
+## the owner keeps its position up to date.
+func borrow_3d() -> AudioStreamPlayer3D:
+	var p: AudioStreamPlayer3D
+	if _spare.is_empty():
+		p = make_3d()
+		_world.add_child(p)
+	else:
+		p = _spare.pop_back()
+	p.set_meta("gen", int(p.get_meta("gen", 0)) + 1)
+	p.set_meta("lent", true)
+	p.volume_db = 0.0
+	p.pitch_scale = 1.0
+	p.unit_size = 20.0
+	p.max_distance = 600.0
+	p.bus = "Game"
+	p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+	p.attenuation_filter_db = 0.0 if steam and air_absorption else -10.0
+	p.attenuation_filter_cutoff_hz = 9000.0
+	p.set_meta("occluded", 0.0)
+	p.set_meta("base_pitch", 1.0)
+	if steam:
+		p.set("occlusion", occlusion)
+	return p
+
+
+func give_back(p: AudioStreamPlayer3D) -> void:
+	if p == null or not is_instance_valid(p) or not p.get_meta("lent", false):
+		return
+	p.stop()
+	p.set_meta("lent", false)
+	p.set_meta("gen", int(p.get_meta("gen", 0)) + 1)
+	_spare.append(p)
 
 
 ## Starts a looping or one-shot sound on a 3D source that is already in the tree.
@@ -183,11 +238,13 @@ func play_at(name: String, where: Vector3, volume_db := 0.0, pitch := 1.0) -> vo
 ## Starts a sound on a 3D source that was just placed: with Steam Audio the
 ## source plays silence for two physics steps first (see play_at).
 func start_soon(p: AudioStreamPlayer3D, name: String, looping := false, volume_db := 0.0, pitch := 1.0) -> void:
+	var gen: int = p.get_meta("gen", 0)
 	if steam:
 		keep_alive(p)
 		await get_tree().physics_frame
 		await get_tree().physics_frame
-	if is_instance_valid(p) and p.is_inside_tree():
+	# Not if the source was given back (and maybe lent out again) meanwhile.
+	if is_instance_valid(p) and p.is_inside_tree() and p.get_meta("gen", 0) == gen:
 		play_on(p, name, looping, volume_db, pitch)
 
 

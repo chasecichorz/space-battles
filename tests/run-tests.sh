@@ -77,6 +77,22 @@ if want 4; then
   grep -E '^SAY' "$out/radar.log"
   "${py[@]}" "$here/tests/analyse_radar.py" "$out/radar.wav" "$out/radar.log" || fail=1
 fi
+if want 5; then
+  echo "== 5. More to fight: enemy kinds, waves, missiles, flares, asteroids"
+  headless types --test=enemy_types_test || fail=1
+  grep -E '^TYPES: (PASS|FAIL|[a-z]+: average|one hit)' "$out/types.txt"
+  headless waves --test=waves_test || fail=1
+  grep -E '^WAVES: (FAIL|PASS: waves|PASS: several)|^WAVES RESULT' "$out/waves.txt"
+  headless missiles --test=missile_test || fail=1
+  grep -E '^MISSILE' "$out/missiles.txt" | grep -v trial
+  headless rocks --test=asteroid_test || fail=1
+  grep -E '^ROCKS' "$out/rocks.txt"
+  echo "-- recorded: missile sounds, and a rock between you and a sound"
+  recorded missile-sounds --test=missile_sound_test
+  "${py[@]}" "$here/tests/analyse_missiles.py" "$out/missile-sounds.wav" "$out/missile-sounds.log" || fail=1
+  recorded occlusion --test=occlusion_test
+  "${py[@]}" "$here/tests/analyse_occlusion.py" "$out/occlusion.wav" "$out/occlusion.log" || fail=1
+fi
 if want 3; then
   echo "== 3. A typical fight, with speech, on a hidden display (recorded privately)"
   recorded_x11 demo-fight --demo=50
