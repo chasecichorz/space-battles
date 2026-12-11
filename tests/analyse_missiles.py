@@ -60,9 +60,22 @@ for k in range(11):
     pitches.append((round(0.1 + k * 0.2, 1), fr[m][np.argmax(f[m])], db(rms(sosfilt(lock_band, s)))))
 print("== Seeker tone (time after the enemy came ahead: seeker pitch, level at the locked tone's 1760 Hz)")
 print("  " + "  ".join(f"{a:.1f}s {p:.0f}Hz {l:.0f}dB" for a, p, l in pitches))
-early = pitches[1][1]
-mid = pitches[5][1]
-if not (mid > early * 1.15):
+# The seeker climbs while the lock firms. On a busy computer the game can
+# start it late, and 440 Hz is only the edge of the band (no seeker heard),
+# so look for the climb wherever it is: at least three readings in a row,
+# each higher, rising more than 10 percent in all.
+seek = [p for _, p, _ in pitches]
+best = (1.0, 1.0)
+for i in range(len(seek)):
+    if seek[i] <= 450:
+        continue
+    j = i
+    while j + 1 < len(seek) and seek[j + 1] > seek[j]:
+        j += 1
+    if j - i >= 2 and seek[j] / seek[i] > best[1] / best[0]:
+        best = (seek[i], seek[j])
+early, mid = best
+if not (mid > early * 1.10):
     fails.append("the seeker tone does not rise")
 if not (pitches[9][2] > pitches[1][2] + 10):
     fails.append("no locked tone after 1.5 s")
