@@ -7,7 +7,8 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=$(readlink -f "${1:-/tmp/space-battles-recordings}"); mkdir -p "$out"
 if [ -z "${GODOT:-}" ]; then
-  nix build --no-link nixpkgs#godot && GODOT=$(nix path-info nixpkgs#godot)/bin/godot
+  # Only the program itself: path-info also names the manual page output.
+  GODOT=$(nix build --no-link --print-out-paths 'nixpkgs#godot^out')/bin/godot
 fi
 export GODOT
 py=(nix shell --impure --expr 'with import <nixpkgs> {}; python3.withPackages (p: [p.numpy p.scipy p.soundfile])' -c python3 -I)
