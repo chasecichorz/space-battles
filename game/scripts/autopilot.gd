@@ -31,7 +31,9 @@ func wait(seconds: float) -> void:
 
 func _ready() -> void:
 	_rng.seed = 777
-	if mode.begins_with("--autopilot-flow"):
+	if mode == "robot":
+		_robot = true
+	elif mode.begins_with("--autopilot-flow"):
 		_flow.call_deferred()
 	elif mode.begins_with("--autopilot-flyby"):
 		_flyby.call_deferred()
@@ -69,7 +71,7 @@ func _measured() -> void:
 			src.position = PLACES[place] * 30.0
 			await wait(0.05)
 			mark("start %s %s" % [part, place])
-			sfx.play_on(src, "test_noise" if part == "noise" else "enemy_engine", true, 0.0)
+			sfx.play_on(src, "test_noise" if part == "noise" else "enemy_engine_" + Settings.enemy_engine, true, 0.0)
 			await wait(2.0)
 			src.stop()
 			mark("stop %s %s" % [part, place])
@@ -168,12 +170,12 @@ func _flow() -> void:
 	ok = ok and game.state == "playing"
 	print("FLOW: pause and go on: ", game.state == "playing")
 	Speech.say(game.describe_enemy())
-	Speech.say(Controls.HELP)
+	Speech.say(Controls.flying_help())
 	for i in 8:
 		game.player_hit(Vector3.LEFT)
 		await wait(0.2)
-	ok = ok and game.state == "gameover"
-	print("FLOW: game over: ", game.state == "gameover")
+	ok = ok and game.state == "over"
+	print("FLOW: game over: ", game.state == "over")
 	await wait(3.0)
 	game.start_game()
 	await wait(3.5)

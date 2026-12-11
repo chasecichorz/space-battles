@@ -5,6 +5,7 @@
 ## what either controller sends after that mapping.
 extends Node
 
+var game
 var failures := 0
 var checks := 0
 
@@ -77,7 +78,9 @@ func _run() -> void:
 	key(KEY_SPACE, false)
 	check("Space released: no fire", not Controls.firing())
 	for pair in [[KEY_S, "say_shields"], [KEY_D, "say_enemy"], [KEY_C, "say_score"], [KEY_T, "say_throttle"],
-			[KEY_F1, "help"], [KEY_ESCAPE, "pause"], [KEY_Q, "quit"], [KEY_ENTER, "accept"], [KEY_V, "speech_toggle"]]:
+			[KEY_F1, "help"], [KEY_ESCAPE, "pause"], [KEY_Q, "quit"], [KEY_ENTER, "accept"], [KEY_V, "speech_toggle"],
+			[KEY_M, "missile"], [KEY_F, "flare"], [KEY_SHIFT, "boost"], [KEY_R, "radar"], [KEY_O, "say_objective"],
+			[KEY_W, "say_weapons"]]:
 		key(pair[0], true)
 		check("Key %s gives %s" % [OS.get_keycode_string(pair[0]), pair[1]], Input.is_action_pressed(pair[1]))
 		key(pair[0], false)
@@ -107,9 +110,11 @@ func _run() -> void:
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 
 	# Controller buttons.
-	for pair in [[JOY_BUTTON_A, "fire"], [JOY_BUTTON_Y, "say_shields"], [JOY_BUTTON_X, "say_enemy"],
+	for pair in [[JOY_BUTTON_A, "fire"], [JOY_BUTTON_Y, "say_shields"], [JOY_BUTTON_X, "radar"],
 			[JOY_BUTTON_B, "say_score"], [JOY_BUTTON_START, "pause"], [JOY_BUTTON_BACK, "help"],
-			[JOY_BUTTON_DPAD_UP, "throttle_up"], [JOY_BUTTON_DPAD_DOWN, "throttle_down"], [JOY_BUTTON_DPAD_RIGHT, "say_throttle"]]:
+			[JOY_BUTTON_DPAD_UP, "throttle_up"], [JOY_BUTTON_DPAD_DOWN, "throttle_down"], [JOY_BUTTON_DPAD_RIGHT, "say_throttle"],
+			[JOY_BUTTON_DPAD_LEFT, "say_enemy"], [JOY_BUTTON_RIGHT_SHOULDER, "missile"], [JOY_BUTTON_LEFT_SHOULDER, "flare"],
+			[JOY_BUTTON_LEFT_STICK, "boost"], [JOY_BUTTON_RIGHT_STICK, "say_objective"]]:
 		button(pair[0], true)
 		check("Controller button %d gives %s" % [pair[0], pair[1]], Input.is_action_pressed(pair[1]))
 		button(pair[0], false)
@@ -128,6 +133,70 @@ func _run() -> void:
 	e2.button_index = JOY_BUTTON_A
 	e2.pressed = false
 	send(e2)
+
+	axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	check("Left trigger boosts", Controls.boosting())
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	check("Left trigger released: no boost", not Controls.boosting())
+
+	# Inverted pitch: the Up arrow and the stick pushed forward lower the nose.
+	Settings.invert_pitch = true
+	key(KEY_UP, true)
+	check("Inverted: Up arrow lowers the nose", is_equal_approx(Controls.pitch(), -1.0))
+	key(KEY_UP, false)
+	axis(JOY_AXIS_LEFT_Y, 1.0)
+	check("Inverted: stick pulled back raises the nose", is_equal_approx(Controls.pitch(), 1.0))
+	axis(JOY_AXIS_LEFT_Y, 0.0)
+	Settings.invert_pitch = false
+
+	# Remapping keys: a new key works, the old one does not; taking another
+	# action's key swaps the two; menu keys cannot be taken.
+	print("SAY: ", Controls.rebind_key("fire", KEY_J))
+	key(KEY_J, true)
+	check("Fire moved to J: J fires", Controls.firing())
+	key(KEY_J, false)
+	key(KEY_SPACE, true)
+	check("Fire moved to J: Space no longer fires", not Controls.firing())
+	key(KEY_SPACE, false)
+	var said := Controls.rebind_key("missile", KEY_J)
+	print("SAY: ", said)
+	check("Missile takes J, fire gets missile's old M", Controls.keys_of("missile") == [KEY_J] and Controls.keys_of("fire") == [KEY_M])
+	check("The swap is spoken", "Fire lasers is now M" in said)
+	said = Controls.rebind_key("fire", KEY_ESCAPE)
+	check("Escape cannot be taken", "kept for the menus" in said and Controls.keys_of("fire") == [KEY_M])
+	print("SAY: ", Controls.rebind_key("pitch_up", KEY_I))
+	key(KEY_I, true)
+	check("Nose up moved to I", is_equal_approx(Controls.pitch(), 1.0))
+	key(KEY_I, false)
+	# Remapping buttons.
+	said = Controls.rebind_button("fire", JOY_BUTTON_B)
+	print("SAY: ", said)
+	check("Fire moved to the right button, say score gets the bottom one",
+		Controls.buttons_of("fire") == [JOY_BUTTON_B] and Controls.buttons_of("say_score") == [JOY_BUTTON_A])
+	button(JOY_BUTTON_B, true)
+	check("Right button now fires", Controls.firing())
+	button(JOY_BUTTON_B, false)
+	check("Start cannot be taken", "kept for pausing" in Controls.rebind_button("fire", JOY_BUTTON_START))
+	# Saved and loaded again.
+	Settings.difficulty = "hard"
+	Settings.invert_pitch = true
+	Settings.save_all()
+	Settings.bindings = {}
+	Settings.difficulty = "easy"
+	Settings.invert_pitch = false
+	Settings.load_all()
+	Controls.install()
+	check("Settings file round trip: difficulty, invert, keys and buttons",
+		Settings.difficulty == "hard" and Settings.invert_pitch and Controls.keys_of("fire") == [KEY_M]
+		and Controls.buttons_of("fire") == [JOY_BUTTON_B])
+	Controls.reset()
+	Settings.difficulty = "normal"
+	Settings.invert_pitch = false
+	Settings.save_all()
+	key(KEY_SPACE, true)
+	check("After reset: Space fires again", Controls.firing())
+	key(KEY_SPACE, false)
+	check("After reset: missile is M", Controls.keys_of("missile") == [KEY_M])
 
 	# The pause key reaches the game: a press event is an action press.
 	var p := InputEventKey.new()

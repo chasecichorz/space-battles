@@ -120,7 +120,7 @@ for t, name in events:
 
 # The missed enemy shot comes from behind on the left and passes 6 m to your
 # right: its sound should move from the left ear to the right ear.
-miss = [t for t, n in events if n == "enemy_fire hit=false" and t > fight]
+miss = [t for t, n in events if n.startswith("enemy_fire hit=false") and t > fight]
 if miss:
     traj = []
     for k in range(8):

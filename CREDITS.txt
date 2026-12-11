@@ -1,4 +1,4 @@
-Space Battles, test flight one: credits
+Space Battles: credits
 
 Every sound in game/sounds was made from the recordings below by
 tools/make_sounds.py (trimmed, faded, layered, made into seamless loops,
@@ -12,7 +12,13 @@ sounds belong to their authors under the licences named.
    Source: https://opengameart.org/content/sci-fi-sounds (same pack as https://kenney.nl/assets/sci-fi-sounds)
    Used for:
      player_engine_low      from spaceEngineLow_004
-     enemy_engine           from engineCircular_001
+     enemy_engine_pulse     from engineCircular_001
+     enemy_engine_growl     body from spaceEngineLarge_003
+     enemy_engine_roar      hiss layer from thrusterFire_000
+     gunship_engine         from spaceEngineLarge_001, with a layer of spaceEngineLarge_002
+     drone_engine           from engineCircular_004
+     cannon_gunship_1       from laserLarge_001 with lowFrequency_explosion_001
+     laser_drone_1, 2       from laserSmall_000, laserSmall_002
      turn_thrusters         from thrusterFire_004
      bolt_whoosh            from thrusterFire_002 (only 1.2 to 7 kHz kept)
      laser_player_1 to 3    from laserLarge_000, laserLarge_002, laserLarge_004
@@ -27,6 +33,8 @@ sounds belong to their authors under the licences named.
    Source: https://opengameart.org/content/63-digital-sound-effects-lasers-phasers-space-etc
    Used for:
      aim_pip                first 70 ms of tone1
+     menu_move              from pepSound3
+     menu_edge              from lowDown
      lock_on                from twoTone1
      shields_full           from powerUp2
 
@@ -42,6 +50,8 @@ sounds belong to their authors under the licences named.
      warp_in                from WarpDrive_00
      game_over              from Jingle_Lose_00
      menu_open, menu_close  from Menu_Select_00, Menu_Select_01
+     menu_select            from Menu_Select_00
+     enemy_engine_growl     hiss layer from SpaceShip_Engine_Medium_Loop_00
 
 4. Michel Baradari, "2 High Quality Explosions"
    Author: Michel Baradari, apollo-music.de (submitted by qubodup)
@@ -56,6 +66,25 @@ sounds belong to their authors under the licences named.
    Source: https://opengameart.org/content/big-low-frequency-explosion-boom
    Used for:
      explosion_boom         main layer, from hjm-big_explosion_3.wav
+
+6. "Rocket Engine" by theminesareshakin
+   Licence: CC0 1.0
+   Source: https://opengameart.org/content/rocket-engine (rocket_engine.001.wav)
+   Used for:
+     enemy_engine_roar      main layer
+
+7. "underwater or space engine rumble" by gmason
+   Licence: CC0 1.0
+   Source: https://opengameart.org/content/underwater-or-space-engine-rumble (deep_rumble.ogg)
+   Used for:
+     gunship_engine         deep layer
+
+8. Made for this game from scratch (tools/make_sounds.py), no recordings:
+     enemy_engine_whine     a synthesized jet turbine: a buzzing drone,
+                            a turbine tone near 2.7 kHz and airy noise
+     gunship_engine         its 1 to 6 kHz breath layer
+   These are ours, under the game's licence; anyone may also use them
+   under CC0.
 
 Test sound only (not in the game): game/tests/pink_noise.ogg is pink noise
 made with SoX for the measurements.

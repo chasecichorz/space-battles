@@ -5,7 +5,8 @@ Usage: make_sounds.py SOURCE_DIR OUT_DIR FFMPEG
 
 SOURCE_DIR is the folder the packs were unpacked into (see CREDITS.txt for
 where each pack came from): sci-fi_sounds/, Digital_SFX_Set/,
-Sci-Fi_Sound_Library/, qubodup/explosions/ and hjm-big_explosion_3.wav. Every step is plain: trim, fade, mix layers,
+Sci-Fi_Sound_Library/, qubodup/explosions/ and hjm-big_explosion_3.wav,
+and for test flight two also oga/, rubberduck/ and kenney-rpg/. Every step is plain: trim, fade, mix layers,
 make loops seamless with a crossfade, set the level, encode.
 """
 import os
@@ -123,8 +124,8 @@ def save(name, x, quality=6):
 # that grows with the throttle.
 save("player_engine_low", rms_norm(loop(load(KS + "spaceEngineLow_004.ogg"), 0.8), -16))
 save("player_engine_thrust", rms_norm(loop(load(LR + "SpaceShip_Engine_Small_Loop_00.wav"), 0.8), -18))
-# The enemy: a pulsing, bright engine, easy to place by ear.
-save("enemy_engine", rms_norm(loop(load(KS + "engineCircular_001.ogg"), 0.6), -16))
+# The first enemy engine: a pulsing, bright engine (kept as a choice).
+save("enemy_engine_pulse", rms_norm(loop(load(KS + "engineCircular_001.ogg"), 0.6), -16))
 # Hiss of the manoeuvring thrusters while you turn.
 save("turn_thrusters", rms_norm(loop(load(KS + "thrusterFire_004.ogg"), 0.8), -20))
 # The hiss of an enemy shot flying past you (played on the moving shot).
@@ -176,3 +177,101 @@ save("game_over", peak_norm(fade(strip_silence(load(LR + "Jingle_Lose_00.wav", m
 save("shields_full", peak_norm(fade(strip_silence(load(KD + "powerUp2.mp3")), 0.002, 0.1), -8))
 save("menu_open", peak_norm(fade(strip_silence(load(LR + "Menu_Select_00.wav")), 0.002, 0.1), -6))
 save("menu_close", peak_norm(fade(strip_silence(load(LR + "Menu_Select_01.wav")), 0.002, 0.1), -6))
+
+
+# =======================================================================
+# Test flight two
+# =======================================================================
+OGA = "oga/"
+RD = "rubberduck/"
+KR = "kenney-rpg/"
+rng = np.random.default_rng(20261210)
+
+
+def noise(seconds):
+    return rng.standard_normal(int(seconds * SR))
+
+
+def bandpass(x, lo, hi, order=4):
+    return sosfilt(butter(order, [lo, hi], "bandpass", fs=SR, output="sos"), x, axis=0)
+
+
+def periodic_lfo(n, cycles, phase=0.0):
+    """A sine that makes a whole number of cycles over n samples (loops cleanly)."""
+    return np.sin(2 * np.pi * cycles * np.arange(n) / n + phase)
+
+
+def harmonic_drone(f0, seconds, n_harm=40, tilt=1.0, wobble=0.004, wobble_cycles=3):
+    """A band limited sawtooth-like drone whose pitch wanders a little."""
+    n = int(seconds * SR)
+    # The pitch moves by whole cycles of slow sines, so the loop closes.
+    f = f0 * (1 + wobble * (0.6 * periodic_lfo(n, wobble_cycles) + 0.4 * periodic_lfo(n, wobble_cycles * 2 + 1, 1.0)))
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    # Round the total phase to whole cycles of the fundamental.
+    phase *= np.round(phase[-1] / (2 * np.pi)) * 2 * np.pi / phase[-1]
+    out = np.zeros(n)
+    for k in range(1, n_harm + 1):
+        if f0 * k > SR / 2 - 2000:
+            break
+        out += np.sin(k * phase) / k ** tilt
+    return out
+
+
+def norm_to(x, ref):
+    return x * (np.sqrt((ref ** 2).mean()) / (np.sqrt((x ** 2).mean()) + 1e-12))
+
+
+# --- Enemy fighter engine: three new choices -----------------------------
+# Growl: Kenney's large engine for the body, with the hiss of Little Robot
+# Sound Factory's medium engine on top, so it can be placed by ear.
+body = loop(load(KS + "spaceEngineLarge_003.ogg"), 0.8)
+hiss = loop(load(LR + "SpaceShip_Engine_Medium_Loop_00.wav"), 0.3)
+hiss = np.tile(hiss, int(np.ceil(len(body) / len(hiss))))[:len(body)]
+hiss = highpass(hiss, 1500)
+save("enemy_engine_growl", rms_norm(mix((body, 0), (norm_to(hiss, body), -7)), -16))
+
+# Whine: made here from scratch: a jet turbine. A buzzing low drone, a
+# singing turbine tone near 2.7 kHz, and airy noise from 1 to 8 kHz.
+n = int(6.0 * SR)
+drone = harmonic_drone(92.0, 6.0, n_harm=60, tilt=1.1, wobble=0.003)
+turbine = harmonic_drone(2700.0, 6.0, n_harm=3, tilt=1.5, wobble=0.002, wobble_cycles=5)
+air = bandpass(noise(6.0), 1000, 8000)
+air *= 1 + 0.15 * periodic_lfo(n, 7)
+rumble = lowpass(noise(6.0), 160)
+whine = mix((norm_to(drone, air), -4), (norm_to(turbine, air), -12), (air, -9), (norm_to(rumble, air), -6))
+save("enemy_engine_whine", rms_norm(loop(whine, 0.5), -16))
+
+# Roar: a rocket engine (CC0, "theminesareshakin") with Kenney's thruster
+# hiss on top for the high end.
+roar = loop(load(OGA + "rocket_engine.001.wav"), 0.8)
+thr = loop(bandpass(load(KS + "thrusterFire_000.ogg"), 1200, 8000), 0.8)
+thr = np.tile(thr, int(np.ceil(len(roar) / len(thr))))[:len(roar)]
+save("enemy_engine_roar", rms_norm(mix((roar, 0), (norm_to(thr, roar), -3)), -16))
+
+# --- The heavy gunship: deep and slow, with a mid growl to place it ----
+g_body = loop(load(KS + "spaceEngineLarge_001.ogg"), 0.8)
+g_deep = load(OGA + "deep_rumble.ogg")
+g_deep = loop(trim(g_deep, 10, 10 + len(g_body) / SR + 0.8), 0.8)[:len(g_body)]
+g_mid = loop(bandpass(load(KS + "spaceEngineLarge_002.ogg"), 300, 5000), 0.8)[:len(g_body)]
+m = min(len(g_body), len(g_deep), len(g_mid))
+# A breath of hiss from 1 to 6 kHz, so its direction can be heard.
+g_air = bandpass(noise(m / SR), 1000, 6000)
+g_air *= 1 + 0.2 * periodic_lfo(len(g_air), 3)
+g = mix((g_body[:m], 0), (norm_to(g_deep[:m], g_body), -3), (norm_to(g_mid[:m], g_body), -6), (norm_to(g_air, g_body), -14))
+save("gunship_engine", rms_norm(loop(g, 0.4), -15))
+
+# --- Drones: a small high buzz -----------------------------------------
+d = load(KS + "engineCircular_004.ogg")
+save("drone_engine", rms_norm(loop(highpass(d, 250), 0.5), -18))
+
+# --- Gunship cannon and drone gun ------------------------------------------
+c = strip_silence(load(KS + "laserLarge_001.ogg"))
+thump = strip_silence(load(KS + "lowFrequency_explosion_001.ogg"))
+save("cannon_gunship_1", peak_norm(fade(mix((c, 0), (trim(thump, 0, 0.6), -4)), 0.001, 0.25), -3))
+for i, nm in enumerate(["laserSmall_000", "laserSmall_002"]):
+    save(f"laser_drone_{i + 1}", peak_norm(fade(strip_silence(load(KS + nm + ".ogg")), 0.001, 0.06), -6))
+
+# --- Menu sounds -------------------------------------------------------
+save("menu_move", peak_norm(fade(trim(strip_silence(load(KD + "pepSound3.mp3")), 0, 0.09), 0.001, 0.04), -10))
+save("menu_select", peak_norm(fade(strip_silence(load(LR + "Menu_Select_00.wav")), 0.002, 0.1), -6))
+save("menu_edge", peak_norm(fade(trim(strip_silence(load(KD + "lowDown.mp3")), 0, 0.18), 0.001, 0.06), -10))

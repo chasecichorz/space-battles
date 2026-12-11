@@ -38,11 +38,13 @@ func _make_buses() -> void:
 	lim.ceiling_db = -1.0
 	AudioServer.add_bus_effect(0, lim)
 	AudioServer.set_bus_volume_db(0, -5.0)
-	for bus_name in ["Game", "UI"]:
+	for bus_name in ["Game", "UI", "Cockpit"]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, bus_name)
-		AudioServer.set_bus_send(i, "Master")
+		# The cockpit's own sounds go through the Game bus, so a pause
+		# silences them too.
+		AudioServer.set_bus_send(i, "Game" if bus_name == "Cockpit" else "Master")
 
 
 func _load_all() -> void:

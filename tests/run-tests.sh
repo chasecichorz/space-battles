@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# All checks of test flight one. Needs Nix. Plays nothing aloud: sound goes
+# All checks of Space Battles. Needs Nix. Plays nothing aloud: sound goes
 # to a private PipeWire with no sound cards, and is recorded to files.
 # Usage: tests/run-tests.sh [OUT_DIR]     (default: /tmp/space-battles-recordings)
 # Set GODOT to a godot binary to skip "nix build nixpkgs#godot".
+# Set ONLY to a space separated list of section numbers to run only those.
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=$(readlink -f "${1:-/tmp/space-battles-recordings}"); mkdir -p "$out"
@@ -17,19 +18,59 @@ gh=$(mktemp -d)
 HOME=$gh "$GODOT" --headless --path "$here/game" --import >/dev/null 2>&1
 HOME=$gh "$GODOT" --headless --path "$here/game" --import >/dev/null 2>&1 || { echo "FAIL: import"; exit 1; }
 fail=0
-echo "== 1. Controls (made-up key and controller events)"
-HOME=$gh "$GODOT" --headless --path "$here/game" -- --test-input > "$out/input.txt" 2>&1 || fail=1
-grep -E '^(FAIL|INPUT TEST)' "$out/input.txt"
-echo "== 1b. Game flow: pause, game over, fly again"
-HOME=$gh "$GODOT" --headless --path "$here/game" -- --autopilot-flow 2>&1 | grep -E '^FLOW' | tee "$out/flow.txt"
-grep -q 'FLOW RESULT: PASS' "$out/flow.txt" || fail=1
-echo "== 2. Measured flight: placed sounds, a fight, damage (recorded privately)"
-"$here/tests/private-sound/outer.sh" "$here/tests/private-sound/record-run.sh" "$out/autopilot.wav" --autopilot 2>&1 | grep -E 'STOP|game exit'
-"${py[@]}" "$here/tests/analyse.py" "$out/autopilot.wav" "$out/autopilot.log" || fail=1
-echo "== 3. A typical fight, with speech, on a hidden display (recorded privately)"
-"$here/tests/private-sound/outer.sh" "$here/tests/private-sound/record-x11.sh" "$out/demo-fight.wav" --demo=50 2>&1 | grep -E 'STOP|game exit|taken'
-grep -E '^(SAY|EVENT: .* (hit|explosion|player_hit))' "$out/demo-fight.log" | head -40
-grep -q 'Parameter "synth" is null' "$out/demo-fight.log" && { echo "FAIL: speech did not start"; fail=1; }
+want() { [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" $1 "* ]]; }
+
+# A headless run with a fresh, private home (so saved settings and
+# progress start empty). Usage: headless LOGNAME GAME_ARGS...
+headless() {
+  local name=$1; shift
+  local h; h=$(mktemp -d)
+  HOME=$h XDG_DATA_HOME=$h/.local/share timeout 900 "$GODOT" --headless --audio-driver Dummy --path "$here/game" -- "$@" > "$out/$name.txt" 2>&1
+  local code=$?
+  rm -rf "$h"
+  return $code
+}
+# A run in the private sound system, recorded. Usage: recorded OUT_NAME GAME_ARGS...
+recorded() {
+  local name=$1; shift
+  "$here/tests/private-sound/outer.sh" "$here/tests/private-sound/record-run.sh" "$out/$name.wav" "$@" 2>&1 | grep -E 'STOP|game exit'
+}
+recorded_x11() {
+  local name=$1; shift
+  "$here/tests/private-sound/outer.sh" "$here/tests/private-sound/record-x11.sh" "$out/$name.wav" "$@" 2>&1 | grep -E 'STOP|game exit|taken'
+}
+loud() { "${py[@]}" "$here/tests/loudness.py" "$@"; }
+
+if want 1; then
+  echo "== 1. Controls (made-up key and controller events, remapping, inverted pitch)"
+  headless input --test-input || fail=1
+  grep -E '^(FAIL|INPUT TEST)' "$out/input.txt"
+  echo "== 1b. Spoken menus (made-up keys and controller), remapping in the menu"
+  headless menus --test=menu_test || fail=1
+  grep -E '^(FAIL|MENU TEST)' "$out/menus.txt"
+  echo "== 1c. Game flow: pause, game over, fly again"
+  headless flow --autopilot-flow || fail=1
+  grep -E '^FLOW' "$out/flow.txt"
+  grep -q 'FLOW RESULT: PASS' "$out/flow.txt" || fail=1
+  echo "== 1d. Difficulty: the robot pilot against one fighter, eight times each"
+  headless difficulty --test=difficulty_test || fail=1
+  grep -E '^DIFFICULTY' "$out/difficulty.txt"
+fi
+if want 2; then
+  echo "== 2. Measured flight: placed sounds, a fight, damage (recorded privately)"
+  recorded autopilot --autopilot
+  "${py[@]}" "$here/tests/analyse.py" "$out/autopilot.wav" "$out/autopilot.log" || fail=1
+  echo "== 2b. Every engine sound placed around you (recorded privately)"
+  recorded engines --test=engine_compare
+  "${py[@]}" "$here/tests/analyse_places.py" "$out/engines.wav" "$out/engines.log" | sed -n '/^Summary/,$p'
+  grep -q 'RESULT: PASS' <("${py[@]}" "$here/tests/analyse_places.py" "$out/engines.wav" "$out/engines.log") || fail=1
+fi
+if want 3; then
+  echo "== 3. A typical fight, with speech, on a hidden display (recorded privately)"
+  recorded_x11 demo-fight --demo=50
+  grep -E '^(SAY|EVENT: .* (hit|explosion|player_hit))' "$out/demo-fight.log" | head -40
+  grep -q 'Parameter "synth" is null' "$out/demo-fight.log" && { echo "FAIL: speech did not start"; fail=1; }
+fi
 rm -rf "$gh"
 echo "Recordings: $out"
 [ $fail = 0 ] && echo "ALL PASSED" || echo "SOMETHING FAILED"
