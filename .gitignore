@@ -1,0 +1,7 @@
+# Made by Godot when the project is imported.
+game/.godot/
+*.import
+# Fetched by tools/get-steam-audio.sh (or by the flake).
+game/addons/
+result
+result-*

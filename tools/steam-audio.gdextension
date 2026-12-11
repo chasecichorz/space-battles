@@ -1,0 +1,18 @@
+[configuration]
+
+entry_symbol = "init_extension"
+compatibility_minimum = 4.3
+
+[libraries]
+
+linux.x86_64.debug = "res://addons/godot-steam-audio/bin/libgodot-steam-audio.linux.template_debug.x86_64.so"
+linux.x86_64.release = "res://addons/godot-steam-audio/bin/libgodot-steam-audio.linux.template_release.x86_64.so"
+
+[dependencies]
+
+linux.x86_64.debug = {
+    "res://addons/godot-steam-audio/bin/libphonon.so": ""
+}
+linux.x86_64.release = {
+    "res://addons/godot-steam-audio/bin/libphonon.so": ""
+}
