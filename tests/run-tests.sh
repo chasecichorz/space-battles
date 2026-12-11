@@ -65,6 +65,18 @@ if want 2; then
   "${py[@]}" "$here/tests/analyse_places.py" "$out/engines.wav" "$out/engines.log" | sed -n '/^Summary/,$p'
   grep -q 'RESULT: PASS' <("${py[@]}" "$here/tests/analyse_places.py" "$out/engines.wav" "$out/engines.log") || fail=1
 fi
+if want 4; then
+  echo "== 4. Space feels real: distance, your cockpit, the radar (recorded privately)"
+  recorded distance --test=distance_test
+  "${py[@]}" "$here/tests/analyse_distance.py" "$out/distance.wav" "$out/distance.log" || fail=1
+  recorded cockpit --test=cockpit_test
+  grep -E '^COCKPIT' "$out/cockpit.log"
+  grep -q 'COCKPIT RESULT: PASS' "$out/cockpit.log" || fail=1
+  "${py[@]}" "$here/tests/analyse_cockpit.py" "$out/cockpit.wav" "$out/cockpit.log" || fail=1
+  recorded radar --test=radar_test
+  grep -E '^SAY' "$out/radar.log"
+  "${py[@]}" "$here/tests/analyse_radar.py" "$out/radar.wav" "$out/radar.log" || fail=1
+fi
 if want 3; then
   echo "== 3. A typical fight, with speech, on a hidden display (recorded privately)"
   recorded_x11 demo-fight --demo=50

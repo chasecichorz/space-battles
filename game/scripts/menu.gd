@@ -45,6 +45,7 @@ func active() -> bool:
 ## Opens a menu on top of the others. on_back is called by Escape; without
 ## it Escape goes back to the menu below (or does nothing at the bottom).
 func open(title: String, items: Array, on_back := Callable(), start := 0, intro := "") -> void:
+	Speech.menu_open = true
 	stack.append({"title": title, "items": items, "index": clampi(start, 0, items.size() - 1), "on_back": on_back})
 	_play("menu_open")
 	var first := title + ". " + (intro + " " if intro != "" else "") + _item_text(_top()["index"]) + ", " + _position()
@@ -68,12 +69,14 @@ func refresh(items: Array, say := false) -> void:
 func close_top() -> void:
 	if not stack.is_empty():
 		stack.pop_back()
+	Speech.menu_open = not stack.is_empty()
 	changed.emit()
 
 
 func close_all() -> void:
 	stack.clear()
 	capture_cb = Callable()
+	Speech.menu_open = false
 	changed.emit()
 
 

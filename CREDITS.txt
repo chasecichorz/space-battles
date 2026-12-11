@@ -12,6 +12,7 @@ sounds belong to their authors under the licences named.
    Source: https://opengameart.org/content/sci-fi-sounds (same pack as https://kenney.nl/assets/sci-fi-sounds)
    Used for:
      player_engine_low      from spaceEngineLow_004
+     cockpit_hum            a quiet layer of computerNoise_001
      enemy_engine_pulse     from engineCircular_001
      enemy_engine_growl     body from spaceEngineLarge_003
      enemy_engine_roar      hiss layer from thrusterFire_000
@@ -79,10 +80,24 @@ sounds belong to their authors under the licences named.
    Used for:
      gunship_engine         deep layer
 
+9. Kenney, "RPG Sound Pack" (50 RPG sound effects)
+   Author: Kenney Vleugels, www.kenney.nl
+   Licence: CC0 1.0
+   Source: https://opengameart.org/content/50-rpg-sound-effects
+   Used for:
+     hull_creak_1 to 3      from creak1, creak2, creak3, slowed down and rung
+                            through the resonances of a metal hull
+
 8. Made for this game from scratch (tools/make_sounds.py), no recordings:
      enemy_engine_whine     a synthesized jet turbine: a buzzing drone,
                             a turbine tone near 2.7 kHz and airy noise
      gunship_engine         its 1 to 6 kHz breath layer
+     cockpit_hum            the electrical hum and the fan
+     shield_charge          the charging hum of your shields
+     radar_fighter, radar_gunship, radar_drone, radar_objective, radar_start
+                            the radar's tones
+     silence                half a second of silence (kept playing on 3D
+                            sources so Steam Audio keeps them placed)
    These are ours, under the game's licence; anyone may also use them
    under CC0.
 

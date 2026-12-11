@@ -3,10 +3,9 @@
 class_name Speech
 extends RefCounted
 
-## Speech volume, 0 to 100. 60 keeps the voice near the game's own peaks.
-const VOLUME := 60
-
 static var enabled := true
+## While a menu is open, menus speak even with speech switched off.
+static var menu_open := false
 static var said: PackedStringArray = []
 static var _voice := ""
 static var _checked := false
@@ -33,12 +32,12 @@ static func _pick_voice() -> void:
 static func say(text: String, interrupt := true) -> void:
 	said.append(text)
 	print("SAY: ", text)
-	if not enabled:
+	if not enabled and not menu_open:
 		return
 	if not _checked:
 		_pick_voice()
 	if available() and _voice != "":
-		DisplayServer.tts_speak(text, _voice, VOLUME, 1.0, 1.15, 0, interrupt)
+		DisplayServer.tts_speak(text, _voice, Settings.speech_volume, 1.0, 1.15, 0, interrupt)
 
 
 static func stop() -> void:

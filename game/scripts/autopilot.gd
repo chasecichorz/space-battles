@@ -15,7 +15,13 @@ var _robot := false
 var _rng := RandomNumberGenerator.new()
 
 
+## In mode "hold": the controls given here, held.
+var hold := {"pitch": 0.0, "yaw": 0.0, "throttle": 0.0, "fire": false}
+
+
 func controls() -> Dictionary:
+	if mode == "hold":
+		return hold
 	if _robot:
 		_fly_robot()
 	return {"pitch": _pitch, "yaw": _yaw, "throttle": _throttle, "fire": _fire}
@@ -31,7 +37,9 @@ func wait(seconds: float) -> void:
 
 func _ready() -> void:
 	_rng.seed = 777
-	if mode == "robot":
+	if mode == "hold":
+		pass
+	elif mode == "robot":
 		_robot = true
 	elif mode.begins_with("--autopilot-flow"):
 		_flow.call_deferred()

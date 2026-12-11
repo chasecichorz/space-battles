@@ -9,12 +9,16 @@ class_name Sfx
 extends Node
 
 const SOUND_DIR := "res://sounds/"
-const POOL_SIZE := 12
+const POOL_SIZE := 10
 
 var steam := false
+## Steam Audio air absorption on new 3D sources (tests compare both).
+var air_absorption := true
+const AIR := [0.0002, 0.0045, 0.012]
 var streams := {}
 var _pool: Array = []
 var _pool_busy_until: Array = []
+var _pool_live: Array = []      # playing a real sound (not the silence)
 var _world: Node3D
 
 
@@ -28,6 +32,7 @@ func setup(world: Node3D) -> void:
 		_world.add_child(p)
 		_pool.append(p)
 		_pool_busy_until.append(0.0)
+		_pool_live.append(false)
 	print("AUDIO: steam_audio=", steam, " driver=", AudioServer.get_driver_name(), " rate=", AudioServer.get_mix_rate())
 
 
@@ -45,6 +50,19 @@ func _make_buses() -> void:
 		# The cockpit's own sounds go through the Game bus, so a pause
 		# silences them too.
 		AudioServer.set_bus_send(i, "Game" if bus_name == "Cockpit" else "Master")
+		if bus_name == "Cockpit":
+			# A small, hard room: your own ship's sounds ring a little
+			# inside the cockpit. Open space itself has no echo.
+			var rv := AudioEffectReverb.new()
+			rv.room_size = 0.35
+			rv.damping = 0.45
+			rv.spread = 0.8
+			rv.hipass = 0.1
+			rv.predelay_msec = 8.0
+			rv.predelay_feedback = 0.3
+			rv.dry = 1.0
+			rv.wet = 0.3
+			AudioServer.add_bus_effect(i, rv)
 
 
 func _load_all() -> void:
@@ -85,6 +103,17 @@ func make_3d() -> AudioStreamPlayer3D:
 		p.set("ambisonics_order", 3)
 		p.set("occlusion", false)
 		p.set("reflection", false)
+		# Distance makes sounds duller: Steam Audio's air absorption, by
+		# frequency band (its default model of real air). Space has no air,
+		# but your ears expect it, and it tells near from far.
+		p.set("air_absorption", air_absorption)
+		# Stronger than real air (exponential model, per metre, for the
+		# bands around 400 Hz, 2.5 kHz and 15 kHz), so that 200 m away
+		# sounds clearly duller than 20 m away.
+		p.set("air_absorption_model", 1)
+		p.set("air_absorption_low", AIR[0])
+		p.set("air_absorption_mid", AIR[1])
+		p.set("air_absorption_high", AIR[2])
 		# Steam Audio does the direction; Godot only does the distance.
 		p.panning_strength = 0.0
 	else:
@@ -93,9 +122,12 @@ func make_3d() -> AudioStreamPlayer3D:
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	p.unit_size = 20.0
 	p.max_distance = 600.0
-	# Far away sounds get duller, as they would through air.
-	p.attenuation_filter_cutoff_hz = 9000.0
-	p.attenuation_filter_db = -10.0
+	# Without Steam Audio: Godot's own dulling of far sounds instead.
+	if not steam or not air_absorption:
+		p.attenuation_filter_cutoff_hz = 9000.0
+		p.attenuation_filter_db = -10.0
+	else:
+		p.attenuation_filter_db = 0.0
 	p.bus = "Game"
 	return p
 
@@ -103,6 +135,7 @@ func make_3d() -> AudioStreamPlayer3D:
 ## Starts a looping or one-shot sound on a 3D source that is already in the tree.
 func play_on(p: AudioStreamPlayer3D, name: String, looping := false, volume_db := 0.0, pitch := 1.0) -> void:
 	var s := get_stream(name, looping)
+	p.set_meta("stream", name)
 	if steam:
 		p.volume_db = volume_db
 		p.pitch_scale = pitch
@@ -114,8 +147,19 @@ func play_on(p: AudioStreamPlayer3D, name: String, looping := false, volume_db :
 		p.play()
 
 
+## Plays silence on a 3D source, so Steam Audio keeps its direction up to
+## date until a real sound starts on it.
+func keep_alive(p: AudioStreamPlayer3D) -> void:
+	play_on(p, "silence", true, -60.0)
+
+
 ## A one-shot sound at a point in space.
-func play_at(name: String, where: Vector3, volume_db := 0.0, pitch := 1.0) -> AudioStreamPlayer3D:
+##
+## Steam Audio only updates a source's direction while the source plays,
+## and a stopped source starts late (about 60 ms). So the pool's sources
+## always play: silence when idle. A sound starts one physics step after
+## its source is moved, so its very first moment is heard in the right place.
+func play_at(name: String, where: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	var best := 0
 	for i in POOL_SIZE:
@@ -125,10 +169,39 @@ func play_at(name: String, where: Vector3, volume_db := 0.0, pitch := 1.0) -> Au
 		if _pool_busy_until[i] < _pool_busy_until[best]:
 			best = i
 	var p: AudioStreamPlayer3D = _pool[best]
+	_pool_busy_until[best] = now + streams[name].get_length() / pitch + 0.15
+	_pool_live[best] = true
+	if steam and not p.playing:
+		keep_alive(p)
+	p.global_position = where
+	if steam:
+		await get_tree().physics_frame
 	p.global_position = where
 	play_on(p, name, false, volume_db, pitch)
-	_pool_busy_until[best] = now + streams[name].get_length() / pitch + 0.1
-	return p
+
+
+## Starts a sound on a 3D source that was just placed: with Steam Audio the
+## source plays silence for two physics steps first (see play_at).
+func start_soon(p: AudioStreamPlayer3D, name: String, looping := false, volume_db := 0.0, pitch := 1.0) -> void:
+	if steam:
+		keep_alive(p)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	if is_instance_valid(p) and p.is_inside_tree():
+		play_on(p, name, looping, volume_db, pitch)
+
+
+func _process(_delta: float) -> void:
+	if not steam:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	for i in _pool.size():
+		var p: AudioStreamPlayer3D = _pool[i]
+		if _pool_live[i] and _pool_busy_until[i] < now:
+			_pool_live[i] = false
+			keep_alive(p)
+		elif not p.playing:
+			keep_alive(p)
 
 
 ## A plain (not 3D) sound player, for your own ship and the menus.

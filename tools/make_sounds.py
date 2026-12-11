@@ -275,3 +275,94 @@ for i, nm in enumerate(["laserSmall_000", "laserSmall_002"]):
 save("menu_move", peak_norm(fade(trim(strip_silence(load(KD + "pepSound3.mp3")), 0, 0.09), 0.001, 0.04), -10))
 save("menu_select", peak_norm(fade(strip_silence(load(LR + "Menu_Select_00.wav")), 0.002, 0.1), -6))
 save("menu_edge", peak_norm(fade(trim(strip_silence(load(KD + "lowDown.mp3")), 0, 0.18), 0.001, 0.06), -10))
+
+
+# --- Your cockpit (stage two) ------------------------------------------
+# A low electrical hum with a soft fan, and the quiet chatter of Kenney's
+# computerNoise_001 far down.
+n = int(8.0 * SR)
+t = np.arange(n) / SR
+hum = (np.sin(2 * np.pi * 60 * t) + 0.5 * np.sin(2 * np.pi * 120 * t) + 0.25 * np.sin(2 * np.pi * 180 * t)
+       + 0.12 * np.sin(2 * np.pi * 240 * t))
+hum *= 1 + 0.05 * periodic_lfo(n, 2)
+fan = lowpass(highpass(noise(8.0), 120), 1800)
+chatter = load(KS + "computerNoise_001.ogg")
+chatter = np.tile(chatter, 2)[:n]
+cockpit = mix((norm_to(hum, fan), -6), (fan, -4), (norm_to(chatter, fan), -16))
+save("cockpit_hum", rms_norm(loop(cockpit, 1.0), -20))
+
+
+def resonate(x, modes, decay=0.25):
+    """Rings x through a few decaying sine modes: a metal hull."""
+    ln = int(decay * 4 * SR)
+    tt = np.arange(ln) / SR
+    ir = np.zeros(ln)
+    for f, g in modes:
+        ir += g * np.sin(2 * np.pi * f * tt) * np.exp(-tt / decay)
+    ir /= np.abs(ir).sum() / 40
+    y = np.convolve(x, ir)[:len(x) + ln]
+    return y
+
+
+def slow_down(x, factor):
+    """Plays x more slowly (and lower) by factor, like a slower tape."""
+    idx = np.arange(0, len(x) - 1, factor)
+    return np.interp(idx, np.arange(len(x)), x)
+
+
+# Hull creaks on hard turns: Kenney's door creaks, slowed to less than
+# half speed, ringing through the modes of a metal hull.
+hull_modes = [(97, 1.0), (163, 0.8), (241, 0.6), (389, 0.45), (612, 0.3), (977, 0.2)]
+for i, nm in enumerate(["creak1", "creak2", "creak3"]):
+    cr = slow_down(strip_silence(load(KR + nm + ".ogg")), [0.42, 0.38, 0.5][i])
+    cr = bandpass(cr, 60, 3500)
+    wet = resonate(cr, hull_modes, 0.18)
+    save(f"hull_creak_{i + 1}", peak_norm(fade(mix((cr, -3), (norm_to(wet, cr), 0)), 0.01, 0.3), -3))
+
+# Shields charging: two slightly detuned buzzes through a soft filter with a
+# quick shimmer. Its pitch follows the shield level in the game.
+n = int(4.0 * SR)
+a = harmonic_drone(220.0, 4.0, n_harm=20, tilt=1.3, wobble=0.0)
+b = harmonic_drone(221.5, 4.0, n_harm=20, tilt=1.3, wobble=0.0)
+ch = lowpass(a + b, 1600)
+ch *= 0.75 + 0.25 * periodic_lfo(n, 32)
+save("shield_charge", rms_norm(loop(ch, 0.3), -22))
+
+
+# --- The audio radar ---------------------------------------------------
+def blip(f0, seconds, odd=False, tilt=1.0, click=0.3):
+    n = int(seconds * SR)
+    tt = np.arange(n) / SR
+    y = np.zeros(n)
+    for k in range(1, 40):
+        if odd and k % 2 == 0:
+            continue
+        if f0 * k > 15000:
+            break
+        y += np.sin(2 * np.pi * f0 * k * tt) / k ** tilt
+    env = np.minimum(1, tt / 0.003) * np.exp(-tt / (seconds / 3))
+    y *= env
+    # A short noise tick at the start: broadband, so front and behind can be told apart.
+    ck = highpass(noise(0.006), 2000) * np.linspace(1, 0, int(0.006 * SR))
+    y[:len(ck)] += click * ck * np.abs(y).max() / (np.abs(ck).max() + 1e-9)
+    return y
+
+
+save("radar_fighter", peak_norm(fade(blip(1000, 0.09, tilt=0.9), 0.0, 0.01), -4))
+save("radar_gunship", peak_norm(fade(blip(420, 0.16, odd=True, tilt=0.8), 0.0, 0.02), -4))
+save("radar_drone", peak_norm(fade(blip(2100, 0.05, tilt=1.0, click=0.5), 0.0, 0.01), -6))
+n = int(0.3 * SR)
+tt = np.arange(n) / SR
+bell = np.zeros(n)
+for f, g in [(660, 1.0), (1650, 0.5), (2640, 0.3), (990, 0.8), (2475, 0.4)]:
+    start = 0 if f in (660, 1650, 2640) else int(0.1 * SR)
+    seg = np.zeros(n)
+    seg[start:] = np.sin(2 * np.pi * f * tt[:n - start]) * np.exp(-tt[:n - start] / 0.08)
+    bell += g * seg
+save("radar_objective", peak_norm(fade(bell, 0.002, 0.03), -5))
+sw = bandpass(noise(0.14), 800, 6000) * np.sin(np.linspace(0, np.pi, int(0.14 * SR))) ** 2
+save("radar_start", peak_norm(sw, -14))
+
+# Silence, looped on 3D sources between sounds: Steam Audio only keeps a
+# source's direction up to date while it plays.
+save("silence", np.zeros(int(0.5 * SR)))

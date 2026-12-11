@@ -14,7 +14,7 @@ sleep 1
 cd "$(dirname "$0")/../.."
 pw-record --target spacerec.monitor -P '{ stream.capture.sink=true }' --rate 48000 --channels 2 --format f32 "$out" & REC=$!
 sleep 0.7
-DISPLAY=:93 timeout 300 "${GODOT:-godot}" --display-driver x11 --rendering-driver opengl3 --audio-driver PulseAudio --path game -- "$@" > "${out%.wav}.log" 2>&1
+DISPLAY=:93 timeout ${GAME_TIMEOUT:-300} "${GODOT:-godot}" --display-driver x11 --rendering-driver opengl3 --audio-driver PulseAudio --path game -- "$@" > "${out%.wav}.log" 2>&1
 code=$?
 sleep 2; kill -INT $REC; wait $REC
 kill $SPD; wait $SPD 2>/dev/null

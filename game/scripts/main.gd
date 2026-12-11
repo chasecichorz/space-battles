@@ -11,6 +11,8 @@ const BOLT_PLAYERS := 8
 
 var sfx: Sfx
 var menus: MenuSystem
+var cockpit: Cockpit
+var radar: Radar
 var world: Node3D
 var ship: Node3D
 var camera: Camera3D
@@ -23,10 +25,13 @@ var ambience: AudioStreamPlayer
 var pip: AudioStreamPlayer
 var lock_snd: AudioStreamPlayer
 var gun: AudioStreamPlayer
-var alarm: AudioStreamPlayer
 var ui_snd: AudioStreamPlayer
 var turn_src: AudioStreamPlayer3D
 var preview: AudioStreamPlayer3D
+## Two sources on your hull, always playing (silence when quiet), so a hit
+## is heard on the right side from its very first moment.
+var hull_srcs: Array = []
+var hull_next := 0
 var bolt_players: Array = []
 var bolts: Array = []
 var bolt_next := 0
@@ -72,6 +77,12 @@ func _ready() -> void:
 	menus.setup(sfx)
 	menus.changed.connect(_show_menu_text)
 	_build_sounds()
+	cockpit = Cockpit.new()
+	add_child(cockpit)
+	cockpit.setup(self, sfx)
+	radar = Radar.new()
+	add_child(radar)
+	radar.setup(self, sfx)
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("--test-input"):
@@ -83,7 +94,12 @@ func _ready() -> void:
 		if a.begins_with("--test="):
 			# A test script from res://tests/, which drives the game itself.
 			state = "test"
-			var t = load("res://tests/" + a.split("=")[1] + ".gd").new()
+			var script: GDScript = load("res://tests/" + a.split("=")[1] + ".gd")
+			if script == null or not script.can_instantiate():
+				print("TEST SCRIPT DOES NOT LOAD: ", a)
+				get_tree().quit(3)
+				return
+			var t = script.new()
 			t.game = self
 			add_child(t)
 			return
@@ -135,18 +151,22 @@ func _build_sounds() -> void:
 	engine_low = sfx.make_flat()
 	engine_thrust = sfx.make_flat()
 	ambience = sfx.make_flat("UI")
-	pip = sfx.make_flat()
-	lock_snd = sfx.make_flat()
+	pip = sfx.make_flat("Cockpit")
+	lock_snd = sfx.make_flat("Cockpit")
 	gun = sfx.make_flat("Cockpit")
-	alarm = sfx.make_flat("Cockpit")
 	ui_snd = sfx.make_flat("UI")
-	for p in [engine_low, engine_thrust, ambience, pip, lock_snd, gun, alarm, ui_snd]:
+	for p in [engine_low, engine_thrust, ambience, pip, lock_snd, gun, ui_snd]:
 		add_child(p)
 	gun.max_polyphony = 4
 	pip.max_polyphony = 2
 	turn_src = sfx.make_3d()
 	turn_src.unit_size = 3.0
 	ship.add_child(turn_src)
+	for i in 2:
+		var h := sfx.make_3d()
+		h.unit_size = 3.0
+		ship.add_child(h)
+		hull_srcs.append(h)
 	preview = sfx.make_3d()
 	preview.bus = "UI"
 	ship.add_child(preview)
@@ -206,9 +226,20 @@ func settings_items() -> Array:
 				Speech.say(menus.current_text())},
 		{"text": func(): return "Enemy engine sound: " + Settings.ENGINES[Settings.enemy_engine],
 			"adjust": _change_engine},
+		{"text": func(): return "Radar sweep also says where the enemies are: " + ("on" if Settings.radar_words_after_sweep else "off"),
+			"adjust": func(_d):
+				Settings.radar_words_after_sweep = not Settings.radar_words_after_sweep
+				Settings.save_all()
+				Speech.say(menus.current_text())},
 		{"text": func(): return "Speech: " + ("on" if Settings.speech else "off, except menus"),
 			"adjust": func(_d):
 				Settings.speech = not Settings.speech
+				Speech.enabled = Settings.speech
+				Settings.save_all()
+				Speech.say(menus.current_text())},
+		{"text": func(): return "Speech volume: %d percent" % Settings.speech_volume,
+			"adjust": func(d):
+				Settings.speech_volume = clampi(Settings.speech_volume + 10 * d, 10, 100)
 				Settings.save_all()
 				Speech.say(menus.current_text())},
 		{"text": "Keyboard keys", "do": func(): menus.open("Keyboard keys", remap_items("key"), Callable(), 0, "Choose one, then press the new key.")},
@@ -276,7 +307,7 @@ func help_items() -> Array:
 
 const HELP_PLAY := "You fly a fighter in open space. Find enemies by ear, turn until one is in front of you, and shoot it down. A soft ticking means an enemy is nearly in front. A chime and fast ticking means it is locked: fire. Wear headphones: you hear left and right, front and behind, above and below, near and far."
 const HELP_MENUS := "In menus: up and down choose, left and right change a setting, Enter, Space or the bottom button selects, Escape, Backspace or the right button goes back. During a flight, Escape or Start pauses."
-const HELP_SOUNDS := "Your engine rumbles, and its thrust rises with speed. Turning hisses from the side you turn to. Enemies have engines placed around you: a fighter, a deep heavy gunship, and buzzing drones. Far sounds are quieter and duller. Enemy shots crack where they fire and hiss towards you; a miss whizzes past. A hit flares your shields on the side it came from. Below 30 percent a warning beeps."
+const HELP_SOUNDS := "Your engine rumbles, and its thrust rises with speed. Turning hisses from the side you turn to. Inside, the cockpit hums, and the hull creaks on hard turns. Enemies have engines placed around you: a fighter's turbine, a deep heavy gunship, and buzzing drones. Far sounds are quieter and duller. Enemy shots crack where they fire and hiss towards you; a miss whizzes past. A hit flares your shields on the side it came from. While shields come back, they hum, higher as they fill, and chime when full. Below 30 percent a warning beeps, faster below 15. The radar sweep plays a tone from each enemy's direction, clockwise from ahead: high means close, low means far, and a tone that sounds twice is behind you. A fighter blips, a gunship buzzes low, a drone ticks."
 
 
 func quit_game() -> void:
@@ -306,7 +337,7 @@ func _clear_battle() -> void:
 	for b in bolt_players:
 		b.stop()
 	pending_hits.clear()
-	alarm.stop()
+	cockpit.stop()
 	locked = false
 
 
@@ -315,7 +346,13 @@ func _ship_sounds(on: bool) -> void:
 		sfx.play_flat(engine_low, "player_engine_low", true, -12.0)
 		sfx.play_flat(engine_thrust, "player_engine_thrust", true, -30.0)
 		sfx.play_on(turn_src, "turn_thrusters", true, -80.0)
+		cockpit.start()
+		for h in hull_srcs:
+			sfx.keep_alive(h)
 	else:
+		cockpit.stop()
+		for h in hull_srcs:
+			h.stop()
 		engine_low.stop()
 		engine_thrust.stop()
 		turn_src.stop()
@@ -567,7 +604,7 @@ func fire_bolt(start: Vector3, target: Vector3, will_hit: bool, kind := "fighter
 	var length := (target - start).length()
 	p.global_position = start
 	var hiss_pitch := 1.0 if kind == "fighter" else (0.7 if kind == "gunship" else 1.35)
-	sfx.play_on(p, "bolt_whoosh", true, 12.0 if kind != "drone" else 6.0, hiss_pitch * rng.randf_range(0.95, 1.05))
+	sfx.start_soon(p, "bolt_whoosh", true, 12.0 if kind != "drone" else 6.0, hiss_pitch * rng.randf_range(0.95, 1.05))
 	var damage: float = info["damage"] * Settings.level()["damage"]
 	bolts.append({"player": p, "pos": start, "dir": dir, "left": length + (0.0 if will_hit else 50.0), "hit_at": length,
 		"travelled": 0.0, "hit": will_hit, "done": false, "damage": damage})
@@ -600,7 +637,7 @@ func player_hit(from_dir: Vector3, damage := -1.0) -> void:
 		damage = (18.0 + 2.0 * mini(level, 8)) * Settings.level()["damage"]
 	shields = maxf(0.0, shields - damage)
 	since_hit = 0.0
-	sfx.play_at(sfx.pick("hit_player"), ship.global_position + from_dir.normalized() * 2.5, 2.0)
+	hull_sound(sfx.pick("hit_player"), from_dir, 2.0)
 	rumble(0.6, 0.9, 0.35)
 	log_event("player_hit shields=" + str(int(shields)))
 	if shields <= 0.0:
@@ -616,17 +653,14 @@ func _shields(delta: float) -> void:
 		shields = minf(max_shields, shields + d["recharge_rate"] * delta)
 		if shields >= max_shields:
 			sfx.play_flat(ui_snd, "shields_full", false, -6.0)
-	if shields < 30.0 and not alarm.playing:
-		sfx.play_flat(alarm, "shield_alarm", true, -18.0)
-	elif shields >= 30.0 and alarm.playing:
-		alarm.stop()
+	cockpit.update(delta, ship.get_meta("turning", 0.0), shields, max_shields,
+		since_hit > d["recharge_delay"] and shields < max_shields)
 
 
 func game_over() -> void:
 	state = "over"
 	locked = false
-	alarm.stop()
-	sfx.play_at("explosion_blast", ship.global_position + Vector3(0, 0, -3), 4.0)
+	hull_sound("explosion_blast", -ship.global_basis.z, 4.0)
 	var boom := sfx.make_flat()
 	add_child(boom)
 	sfx.play_flat(boom, "explosion_boom", false, -2.0)
@@ -672,6 +706,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Speech.say("Speed " + str(int(throttle * 100)) + " percent")
 	elif event.is_action_pressed("say_enemy"):
 		Speech.say(describe_enemies())
+	elif event.is_action_pressed("radar"):
+		radar.sweep()
 	elif event.is_action_pressed("speech_toggle"):
 		if Speech.enabled:
 			Speech.say("Speech off")
@@ -744,12 +780,34 @@ func describe_enemies() -> String:
 	return head + "; ".join(parts)
 
 
+## What the radar sweep plays: every enemy (and later the mission's goals).
+func radar_contacts() -> Array:
+	var list := []
+	for e in living_enemies():
+		list.append({"node": e, "kind": e.kind, "sound": "radar_" + e.kind})
+	return list
+
+
 ## Kept for the older tests: where the nearest enemy is.
 func describe_enemy() -> String:
 	return describe_enemies()
 
 
 # ---------------------------------------------------------------- helpers
+
+## A sound on your own hull, on the side of world_dir (a direction in space).
+func hull_sound(name: String, world_dir: Vector3, volume_db := 0.0) -> void:
+	var h: AudioStreamPlayer3D = hull_srcs[hull_next % hull_srcs.size()]
+	hull_next += 1
+	h.position = (ship.global_basis.inverse() * world_dir).normalized() * 2.5
+	if not h.playing:
+		sfx.keep_alive(h)
+		await get_tree().physics_frame
+	sfx.play_on(h, name, false, volume_db)
+	var length: float = sfx.streams[name].get_length()
+	get_tree().create_timer(length + 0.1).timeout.connect(func():
+		if is_instance_valid(h) and h.playing and h.get_meta("stream", "") == name:
+			sfx.keep_alive(h))
 
 func rumble(weak: float, strong: float, seconds: float) -> void:
 	print("RUMBLE: weak=", weak, " strong=", strong, " seconds=", seconds)
@@ -761,5 +819,10 @@ func set_status(text: String) -> void:
 	status_line = text
 
 
+## Every event's first word, for the tests.
+var events_logged: Array = []
+
+
 func log_event(what: String) -> void:
 	print("EVENT: t=%.3f %s" % [clock, what])
+	events_logged.append(what.split(" ")[0])

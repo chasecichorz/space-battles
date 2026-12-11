@@ -20,6 +20,7 @@ static var difficulty := "normal"
 static var invert_pitch := false
 static var enemy_engine := "whine"
 static var speech := true
+static var speech_volume := 50
 static var radar_words_after_sweep := false
 ## Overrides only: action -> {"keys": [physical keycodes], "joy": [buttons]}
 static var bindings := {}
@@ -35,6 +36,7 @@ static func load_all() -> void:
 	var e: String = c.get_value("sound", "enemy_engine", enemy_engine)
 	enemy_engine = e if ENGINES.has(e) else "whine"
 	speech = bool(c.get_value("speech", "on", speech))
+	speech_volume = clampi(int(c.get_value("speech", "volume", speech_volume)), 10, 100)
 	radar_words_after_sweep = bool(c.get_value("speech", "radar_words_after_sweep", radar_words_after_sweep))
 	var b = c.get_value("controls", "bindings", {})
 	bindings = b if b is Dictionary else {}
@@ -46,6 +48,7 @@ static func save_all() -> void:
 	c.set_value("game", "invert_pitch", invert_pitch)
 	c.set_value("sound", "enemy_engine", enemy_engine)
 	c.set_value("speech", "on", speech)
+	c.set_value("speech", "volume", speech_volume)
 	c.set_value("speech", "radar_words_after_sweep", radar_words_after_sweep)
 	c.set_value("controls", "bindings", bindings)
 	var err := c.save(PATH)
